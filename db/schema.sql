@@ -5,8 +5,12 @@ CREATE TABLE IF NOT EXISTS links (
   id           BIGSERIAL PRIMARY KEY,
   code         TEXT NOT NULL UNIQUE,
   original_url TEXT NOT NULL,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at   TIMESTAMPTZ
 );
+
+-- For databases created before expiry support existed.
+ALTER TABLE links ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS clicks (
   id         BIGSERIAL PRIMARY KEY,

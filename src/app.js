@@ -31,6 +31,7 @@ function createApp(store = createStore(), options = {}) {
         create_link: 'POST /api/links',
         list_links: 'GET /api/links',
         link_details: 'GET /api/links/:code',
+        link_analytics: 'GET /api/links/:code/analytics?days=30',
         redirect: 'GET /:code',
         health: 'GET /health',
       },

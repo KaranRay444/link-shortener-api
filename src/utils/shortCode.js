@@ -26,7 +26,8 @@ function generateShortCode(length = DEFAULT_LENGTH) {
   return code;
 }
 
-const CODE_PATTERN = /^[A-Za-z0-9]{4,32}$/;
+// Lookup accepts generated codes and custom aliases alike.
+const CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/;
 
 function isValidCode(code) {
   return typeof code === 'string' && CODE_PATTERN.test(code);

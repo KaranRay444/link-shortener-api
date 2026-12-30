@@ -1,6 +1,7 @@
 const express = require('express');
 const { generateShortCode, isValidCode } = require('../utils/shortCode');
 const { validateUrl, ValidationError } = require('../utils/validateUrl');
+const { validateAlias, parseExpiresAt, isExpired } = require('../utils/linkOptions');
 
 const MAX_CODE_ATTEMPTS = 5;
 const MAX_LIST_LIMIT = 100;
@@ -18,6 +19,8 @@ function serializeLink(req, link) {
     original_url: link.originalUrl,
     clicks: link.clicks,
     created_at: new Date(link.createdAt).toISOString(),
+    expires_at: link.expiresAt ? new Date(link.expiresAt).toISOString() : null,
+    expired: isExpired(link),
   };
 }
 
@@ -38,6 +41,25 @@ function createLinksRouter(store, { generateCode = generateShortCode } = {}) {
   router.post('/api/links', async (req, res, next) => {
     try {
       const originalUrl = validateUrl(req.body && req.body.url);
+      const alias = validateAlias(req.body && req.body.alias);
+      const expiresAt = parseExpiresAt(req.body && req.body.expires_at);
+
+      if (alias) {
+        try {
+          const link = await store.createLink({ code: alias, originalUrl, expiresAt });
+          return res.status(201).json(serializeLink(req, link));
+        } catch (err) {
+          if (err.code === 'CODE_TAKEN') {
+            return res.status(409).json({
+              error: {
+                code: 'alias_taken',
+                message: `Alias "${alias}" is already in use. Choose another one.`,
+              },
+            });
+          }
+          throw err;
+        }
+      }
 
       // Insert-first collision handling: try to claim a code, and only
       // generate a new one if the unique constraint says it is taken.
@@ -46,7 +68,7 @@ function createLinksRouter(store, { generateCode = generateShortCode } = {}) {
       let link = null;
       for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS && !link; attempt += 1) {
         try {
-          link = await store.createLink({ code: generateCode(), originalUrl });
+          link = await store.createLink({ code: generateCode(), originalUrl, expiresAt });
         } catch (err) {
           if (err.code !== 'CODE_TAKEN') throw err;
         }
@@ -83,6 +105,61 @@ function createLinksRouter(store, { generateCode = generateShortCode } = {}) {
     }
   });
 
+  // Per-link click analytics for the last N UTC days (default 30).
+  router.get('/api/links/:code/analytics', async (req, res, next) => {
+    try {
+      if (!isValidCode(req.params.code)) return linkNotFound(res);
+      let days = 30;
+      if (req.query.days !== undefined) {
+        days = Number(req.query.days);
+        if (!Number.isInteger(days) || days < 1 || days > 90) {
+          throw new ValidationError(
+            'Query parameter "days" must be an integer between 1 and 90.'
+          );
+        }
+      }
+      const link = await store.getLinkByCode(req.params.code);
+      if (!link) return linkNotFound(res);
+
+      const todayUtc = new Date();
+      todayUtc.setUTCHours(0, 0, 0, 0);
+      const since = new Date(todayUtc.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+      const analytics = await store.getLinkAnalytics(link.code, { since });
+      if (!analytics) return linkNotFound(res);
+
+      // Fill days with no clicks so charts get a continuous series.
+      const clicksByDate = new Map(analytics.byDay.map((row) => [row.date, row.clicks]));
+      const clicksByDay = [];
+      for (let i = 0; i < days; i += 1) {
+        const date = new Date(since.getTime() + i * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .slice(0, 10);
+        clicksByDay.push({ date, clicks: clicksByDate.get(date) || 0 });
+      }
+
+      return res.json({
+        code: link.code,
+        original_url: link.originalUrl,
+        expires_at: link.expiresAt ? new Date(link.expiresAt).toISOString() : null,
+        expired: isExpired(link),
+        total_clicks: analytics.totalClicks,
+        clicks_in_range: analytics.clicksInRange,
+        range_days: days,
+        last_clicked_at: analytics.lastClickedAt
+          ? new Date(analytics.lastClickedAt).toISOString()
+          : null,
+        clicks_by_day: clicksByDay,
+        top_referrers: analytics.topReferrers,
+        top_user_agents: analytics.topUserAgents.map((row) => ({
+          user_agent: row.userAgent,
+          clicks: row.clicks,
+        })),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // One link's details, including its click count.
   router.get('/api/links/:code', async (req, res, next) => {
     try {
@@ -102,6 +179,14 @@ function createLinksRouter(store, { generateCode = generateShortCode } = {}) {
       if (!isValidCode(req.params.code)) return linkNotFound(res);
       const link = await store.getLinkByCode(req.params.code);
       if (!link) return linkNotFound(res);
+      if (isExpired(link)) {
+        return res.status(410).json({
+          error: {
+            code: 'link_expired',
+            message: 'This link has expired and no longer redirects.',
+          },
+        });
+      }
 
       // A click-recording failure must never break the redirect for
       // the visitor; log it and carry on. No IP address is stored.

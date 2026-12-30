@@ -20,6 +20,9 @@ query is parameterized.
   stored. If recording a click fails, the visitor is still redirected.
 - Only `http` and `https` destinations are accepted, and URLs with
   embedded credentials are rejected.
+- A link can use a custom alias (`launch-day`) instead of a generated
+  code, and can carry an expiry time. Expired links answer `410 Gone`
+  and record no click.
 
 ## API
 
@@ -38,9 +41,24 @@ Content-Type: application/json
   "short_url": "http://localhost:3000/aB3x9Qz",
   "original_url": "https://example.com/some/long/page?ref=newsletter",
   "clicks": 0,
-  "created_at": "2026-12-29T15:20:00.000Z"
+  "created_at": "2026-12-29T15:20:00.000Z",
+  "expires_at": null,
+  "expired": false
 }
 ```
+
+Two optional fields change how a link is created:
+
+```json
+{ "url": "https://example.com/launch", "alias": "launch-day",
+  "expires_at": "2027-01-15T00:00:00.000Z" }
+```
+
+`alias` is 3-32 characters (letters, digits, hyphens, underscores) and
+must be free — a taken alias returns `409` with code `alias_taken`.
+`expires_at` is an ISO 8601 timestamp in the future, at most five
+years out; after it passes, the short link returns `410` with code
+`link_expired` instead of redirecting.
 
 ### Redirect
 
@@ -55,6 +73,17 @@ GET /api/links/aB3x9Qz     one link, including its click count
 GET /api/links?limit=20    recent links, newest first (max 100)
 GET /health                liveness and store connectivity
 ```
+
+### Click analytics
+
+```http
+GET /api/links/aB3x9Qz/analytics?days=30
+```
+
+Returns total clicks, clicks in the requested range (1-90 UTC days,
+default 30), a continuous `clicks_by_day` series with zero-filled
+days, the last click time, and the top referrers and user agents in
+range.
 
 Errors use one shape everywhere:
 
@@ -103,7 +132,8 @@ npm test
 The suite runs against the in-memory store, which implements the same
 interface as the PostgreSQL store, so no database is needed to run it.
 It covers code generation, URL validation, creation, collision retry,
-redirects, click counting, and the error shape.
+custom aliases, expiry, redirects, click counting, analytics, and the
+error shape.
 
 ## Project structure
 
@@ -119,6 +149,7 @@ src/
   utils/
     shortCode.js         Base62 code generation and validation
     validateUrl.js       Destination URL validation
+    linkOptions.js       Custom alias and expiry validation
   middleware/
     errorHandler.js      Single error shape, 404 handling
 db/schema.sql            links and clicks tables
@@ -127,8 +158,6 @@ tests/                   Jest + Supertest suite
 
 ## Roadmap
 
-- Custom aliases and link expiry
-- Per-link click analytics (by day, referrer, user agent)
 - Rate limiting on link creation and abuse checks
 - A minimal page to create and inspect links
 - Deployment on a subdomain
