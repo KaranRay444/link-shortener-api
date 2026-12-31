@@ -18,8 +18,13 @@ query is parameterized.
   back on every visit and clicks keep being counted.
 - A click records the time, referrer and user agent. No IP address is
   stored. If recording a click fails, the visitor is still redirected.
-- Only `http` and `https` destinations are accepted, and URLs with
-  embedded credentials are rejected.
+- Only `http` and `https` destinations are accepted, URLs with
+  embedded credentials are rejected, and destinations on loopback,
+  private or link-local addresses (including odd spellings such as
+  `0x7f000001`) cannot be shortened.
+- Link creation is rate-limited per client IP (30 per minute by
+  default): it is the only unauthenticated write, so it is where
+  abuse would land. Reads and redirects are not limited.
 - A link can use a custom alias (`launch-day`) instead of a generated
   code, and can carry an expiry time. Expired links answer `410 Gone`
   and record no click.
@@ -59,6 +64,12 @@ must be free — a taken alias returns `409` with code `alias_taken`.
 `expires_at` is an ISO 8601 timestamp in the future, at most five
 years out; after it passes, the short link returns `410` with code
 `link_expired` instead of redirecting.
+
+Creation responses carry `RateLimit-Limit`, `RateLimit-Remaining` and
+`RateLimit-Reset` headers. Past the limit, creation returns `429` with
+code `rate_limited` and a `Retry-After` header. The limit is per
+client IP and per process, so a multi-instance deployment would need
+a shared store to make it global.
 
 ### Redirect
 
@@ -122,6 +133,8 @@ This starts the API on port 3000 with a PostgreSQL 16 container.
 | `BASE_URL`     | Public base URL used in `short_url` responses. Defaults to the request host. |
 | `PORT`         | Port to listen on. Defaults to 3000.                           |
 | `PGSSL`        | Set to `true` to force SSL to PostgreSQL. SSL is also enabled when the connection string contains `sslmode=require`. |
+| `RATE_LIMIT_MAX` | Links one client IP may create per window. Defaults to 30; `0` disables limiting. |
+| `RATE_LIMIT_WINDOW_MS` | Rate-limit window in milliseconds. Defaults to 60000. |
 
 ## Tests
 
@@ -131,9 +144,10 @@ npm test
 
 The suite runs against the in-memory store, which implements the same
 interface as the PostgreSQL store, so no database is needed to run it.
-It covers code generation, URL validation, creation, collision retry,
-custom aliases, expiry, redirects, click counting, analytics, and the
-error shape.
+It covers code generation, URL validation (including private-address
+rejection), creation, collision retry, custom aliases, expiry,
+redirects, click counting, analytics, rate limiting, and the error
+shape.
 
 ## Project structure
 
@@ -152,12 +166,12 @@ src/
     linkOptions.js       Custom alias and expiry validation
   middleware/
     errorHandler.js      Single error shape, 404 handling
+    rateLimit.js         Per-client creation rate limit
 db/schema.sql            links and clicks tables
 tests/                   Jest + Supertest suite
 ```
 
 ## Roadmap
 
-- Rate limiting on link creation and abuse checks
 - A minimal page to create and inspect links
 - Deployment on a subdomain

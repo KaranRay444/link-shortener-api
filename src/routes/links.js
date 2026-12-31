@@ -2,6 +2,7 @@ const express = require('express');
 const { generateShortCode, isValidCode } = require('../utils/shortCode');
 const { validateUrl, ValidationError } = require('../utils/validateUrl');
 const { validateAlias, parseExpiresAt, isExpired } = require('../utils/linkOptions');
+const { createRateLimiter } = require('../middleware/rateLimit');
 
 const MAX_CODE_ATTEMPTS = 5;
 const MAX_LIST_LIMIT = 100;
@@ -32,13 +33,16 @@ function linkNotFound(res) {
 
 /**
  * Link routes. `generateCode` is injectable so tests can force
- * collisions and verify the retry path deterministically.
+ * collisions and verify the retry path deterministically, and
+ * `rateLimit` overrides the creation limiter settings.
  */
-function createLinksRouter(store, { generateCode = generateShortCode } = {}) {
+function createLinksRouter(store, { generateCode = generateShortCode, rateLimit } = {}) {
   const router = express.Router();
+  const limitCreation = createRateLimiter(rateLimit);
 
-  // Create a short link.
-  router.post('/api/links', async (req, res, next) => {
+  // Create a short link. Rate-limited per client: this is the only
+  // unauthenticated write, so it is where abuse would land.
+  router.post('/api/links', limitCreation, async (req, res, next) => {
     try {
       const originalUrl = validateUrl(req.body && req.body.url);
       const alias = validateAlias(req.body && req.body.alias);

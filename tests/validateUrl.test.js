@@ -41,6 +41,44 @@ describe('validateUrl', () => {
     expect(() => validateUrl('https://example.com/a b')).toThrow(/spaces/);
   });
 
+  test('rejects loopback, private and link-local destinations', () => {
+    for (const input of [
+      'http://localhost/admin',
+      'http://app.localhost:3000/',
+      'http://127.0.0.1/',
+      'http://127.1.2.3/',
+      'http://0x7f000001/', // hex spelling of 127.0.0.1
+      'http://2130706433/', // decimal spelling of 127.0.0.1
+      'http://10.0.0.5/',
+      'http://172.16.0.1/',
+      'http://172.31.255.255/',
+      'http://192.168.1.1/router',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://0.0.0.0/',
+      'http://printer.local/',
+      'http://service.internal/',
+      'http://[::1]/',
+      'http://[::ffff:127.0.0.1]/',
+      'http://[fe80::1]/',
+      'http://[fd00::1]/',
+    ]) {
+      expect(() => validateUrl(input)).toThrow(/local or private/);
+    }
+  });
+
+  test('still accepts public addresses near the private ranges', () => {
+    for (const input of [
+      'http://172.15.0.1/',
+      'http://172.32.0.1/',
+      'http://192.167.1.1/',
+      'http://8.8.8.8/',
+      'http://[::ffff:8.8.8.8]/',
+      'https://sub.example.co.in/page',
+    ]) {
+      expect(validateUrl(input)).toBeTruthy();
+    }
+  });
+
   test('rejects URLs longer than 2048 characters', () => {
     const long = `https://example.com/${'a'.repeat(2048)}`;
     expect(() => validateUrl(long)).toThrow(/at most 2048/);
