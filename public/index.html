@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Link Shortener</title>
+<meta name="description" content="Shorten long URLs, share the short link, and see how many clicks it gets.">
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --text: #17202a;
+    --muted: #5b6b7a;
+    --border: #dde3e9;
+    --accent: #1d5fd6;
+    --accent-hover: #174fae;
+    --danger: #b3261e;
+    --danger-bg: #fdecea;
+    --ok: #146c2e;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 40px 20px 64px; }
+  header { margin-bottom: 28px; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .tagline { color: var(--muted); margin: 0; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 17px; margin: 0 0 16px; }
+  label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .hint { font-weight: 400; color: var(--muted); }
+  input[type="url"], input[type="text"], input[type="datetime-local"] {
+    width: 100%;
+    padding: 11px 12px;
+    font-size: 15px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 16px;
+  }
+  input:focus-visible, button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  button {
+    font-size: 15px;
+    font-weight: 600;
+    border: 0;
+    border-radius: 8px;
+    padding: 11px 20px;
+    cursor: pointer;
+  }
+  .primary { background: var(--accent); color: #fff; }
+  .primary:hover { background: var(--accent-hover); }
+  .primary:disabled { opacity: 0.6; cursor: default; }
+  .secondary {
+    background: var(--surface);
+    color: var(--accent);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+  .error {
+    display: none;
+    background: var(--danger-bg);
+    color: var(--danger);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    font-size: 14px;
+  }
+  .result { display: none; margin-top: 20px; }
+  .result .short {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .result a { font-size: 18px; font-weight: 700; color: var(--accent); word-break: break-all; }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 8px; word-break: break-all; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid .card { margin-bottom: 0; }
+  ul.links { list-style: none; margin: 0; padding: 0; }
+  ul.links li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+  }
+  ul.links li:first-child { border-top: 0; padding-top: 0; }
+  ul.links .code { font-weight: 700; color: var(--accent); text-decoration: none; }
+  ul.links .dest {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+    word-break: break-all;
+  }
+  .clicks { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .expired { color: var(--danger); font-weight: 600; }
+  .empty { color: var(--muted); margin: 0; }
+  .stats { display: none; margin-top: 16px; }
+  .stats .numbers { display: flex; gap: 28px; flex-wrap: wrap; }
+  .stats .number { font-size: 24px; font-weight: 700; }
+  .stats .caption { color: var(--muted); font-size: 13px; }
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 72px;
+    margin-top: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .bars .bar {
+    flex: 1;
+    min-width: 3px;
+    background: var(--accent);
+    border-radius: 3px 3px 0 0;
+  }
+  .bars .bar.zero { background: var(--border); }
+  footer { color: var(--muted); font-size: 14px; margin-top: 28px; }
+  footer code { font-size: 13px; }
+  @media (max-width: 680px) {
+    .wrap { padding: 28px 16px 48px; }
+    .row, .grid { grid-template-columns: 1fr; }
+    .card { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Link Shortener</h1>
+    <p class="tagline">Turn a long URL into a short link and see how many clicks it gets.</p>
+  </header>
+
+  <section class="card" aria-labelledby="create-heading">
+    <h2 id="create-heading">Create a short link</h2>
+    <div class="error" id="create-error" role="alert"></div>
+    <form id="create-form">
+      <label for="url">Long URL</label>
+      <input type="url" id="url" name="url" required
+             placeholder="https://example.com/some/long/page"
+             autocomplete="off" spellcheck="false">
+      <div class="row">
+        <div>
+          <label for="alias">Custom alias <span class="hint">(optional)</span></label>
+          <input type="text" id="alias" name="alias" maxlength="32"
+                 placeholder="launch-day" autocomplete="off" spellcheck="false">
+        </div>
+        <div>
+          <label for="expires">Expires at <span class="hint">(optional)</span></label>
+          <input type="datetime-local" id="expires" name="expires">
+        </div>
+      </div>
+      <button type="submit" class="primary" id="create-button">Shorten</button>
+    </form>
+    <div class="result" id="result" aria-live="polite">
+      <div class="short">
+        <a id="result-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+        <button type="button" class="secondary" id="copy-button">Copy</button>
+      </div>
+      <p class="meta" id="result-meta"></p>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Recent links</h2>
+      <div class="error" id="recent-error" role="alert"></div>
+      <p class="empty" id="recent-empty">Loading…</p>
+      <ul class="links" id="recent-list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="inspect-heading">
+      <h2 id="inspect-heading">Inspect a link</h2>
+      <div class="error" id="inspect-error" role="alert"></div>
+      <form id="inspect-form">
+        <label for="inspect-code">Short code or alias</label>
+        <input type="text" id="inspect-code" maxlength="32" required
+               placeholder="aB3x9Qz" autocomplete="off" spellcheck="false">
+        <button type="submit" class="primary">View clicks</button>
+      </form>
+      <div class="stats" id="stats" aria-live="polite">
+        <div class="numbers">
+          <div>
+            <div class="number" id="stat-total">0</div>
+            <div class="caption">Total clicks</div>
+          </div>
+          <div>
+            <div class="number" id="stat-range">0</div>
+            <div class="caption">Last 30 days</div>
+          </div>
+          <div>
+            <div class="number" id="stat-last">—</div>
+            <div class="caption">Last click</div>
+          </div>
+        </div>
+        <div class="bars" id="bars" aria-hidden="true"></div>
+        <p class="meta" id="stats-meta"></p>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    Built with Node.js, Express and PostgreSQL. The same service is a REST API:
+    <code>POST /api/links</code>, <code>GET /api/links/:code/analytics</code>.
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  function showError(id, message) {
+    var box = document.getElementById(id);
+    box.textContent = message;
+    box.style.display = message ? 'block' : 'none';
+  }
+
+  // Every API error uses one shape: { error: { code, message } }.
+  function apiError(data, fallback) {
+    if (data && data.error && data.error.message) return data.error.message;
+    return fallback;
+  }
+
+  function request(path, options) {
+    return fetch(path, options).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        return { ok: res.ok, status: res.status, data: data };
+      });
+    });
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '—';
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString(undefined, {
+      day: 'numeric', month: 'short', year: 'numeric'
+    });
+  }
+
+  // --- Create ---------------------------------------------------------
+  var createForm = document.getElementById('create-form');
+  var createButton = document.getElementById('create-button');
+  var resultBox = document.getElementById('result');
+  var resultLink = document.getElementById('result-link');
+  var resultMeta = document.getElementById('result-meta');
+  var copyButton = document.getElementById('copy-button');
+
+  createForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    showError('create-error', '');
+    resultBox.style.display = 'none';
+
+    var payload = { url: document.getElementById('url').value.trim() };
+    var alias = document.getElementById('alias').value.trim();
+    if (alias) payload.alias = alias;
+    var expires = document.getElementById('expires').value;
+    if (expires) payload.expires_at = new Date(expires).toISOString();
+
+    createButton.disabled = true;
+    createButton.textContent = 'Shortening…';
+    request('/api/links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      if (!res.ok) {
+        showError('create-error', apiError(res.data, 'Could not create the link. Please try again.'));
+        return;
+      }
+      resultLink.href = res.data.short_url;
+      resultLink.textContent = res.data.short_url;
+      var meta = 'Goes to ' + res.data.original_url;
+      if (res.data.expires_at) meta += ' · expires ' + formatDate(res.data.expires_at);
+      resultMeta.textContent = meta;
+      copyButton.textContent = 'Copy';
+      resultBox.style.display = 'block';
+      loadRecent();
+    }).catch(function () {
+      showError('create-error', 'Network error. Please try again.');
+    }).then(function () {
+      createButton.disabled = false;
+      createButton.textContent = 'Shorten';
+    });
+  });
+
+  copyButton.addEventListener('click', function () {
+    var text = resultLink.textContent;
+    function done() { copyButton.textContent = 'Copied'; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {
+        copyButton.textContent = 'Copy failed';
+      });
+    } else {
+      // Clipboard API needs a secure context; fall back to selection.
+      var range = document.createRange();
+      range.selectNodeContents(resultLink);
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copyButton.textContent = 'Selected — press Ctrl+C';
+    }
+  });
+
+  // --- Recent links ---------------------------------------------------
+  var recentList = document.getElementById('recent-list');
+  var recentEmpty = document.getElementById('recent-empty');
+
+  function loadRecent() {
+    request('/api/links?limit=10').then(function (res) {
+      if (!res.ok || !res.data) {
+        recentEmpty.textContent = '';
+        showError('recent-error', apiError(res.data, 'Could not load recent links.'));
+        return;
+      }
+      showError('recent-error', '');
+      recentList.textContent = '';
+      var links = res.data.links || [];
+      recentEmpty.textContent = links.length ? '' : 'No links yet. Create the first one above.';
+      links.forEach(function (link) {
+        var item = document.createElement('li');
+
+        var left = document.createElement('div');
+        var code = document.createElement('a');
+        code.className = 'code';
+        code.href = link.short_url;
+        code.target = '_blank';
+        code.rel = 'noopener noreferrer';
+        code.textContent = '/' + link.code;
+        var dest = document.createElement('span');
+        dest.className = 'dest';
+        dest.textContent = link.original_url;
+        left.appendChild(code);
+        left.appendChild(dest);
+
+        var clicks = document.createElement('span');
+        clicks.className = 'clicks';
+        if (link.expired) {
+          var expired = document.createElement('span');
+          expired.className = 'expired';
+          expired.textContent = 'Expired';
+          clicks.appendChild(expired);
+          clicks.appendChild(document.createTextNode(' · '));
+        }
+        clicks.appendChild(document.createTextNode(
+          link.clicks + (link.clicks === 1 ? ' click' : ' clicks')
+        ));
+
+        item.appendChild(left);
+        item.appendChild(clicks);
+        recentList.appendChild(item);
+      });
+    }).catch(function () {
+      recentEmpty.textContent = '';
+      showError('recent-error', 'Network error. Please try again.');
+    });
+  }
+
+  // --- Inspect --------------------------------------------------------
+  var inspectForm = document.getElementById('inspect-form');
+  var statsBox = document.getElementById('stats');
+
+  inspectForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    showError('inspect-error', '');
+    statsBox.style.display = 'none';
+
+    var code = document.getElementById('inspect-code').value.trim();
+    request('/api/links/' + encodeURIComponent(code) + '/analytics?days=30')
+      .then(function (res) {
+        if (!res.ok) {
+          showError('inspect-error', apiError(res.data, 'Could not load that link.'));
+          return;
+        }
+        var data = res.data;
+        document.getElementById('stat-total').textContent = data.total_clicks;
+        document.getElementById('stat-range').textContent = data.clicks_in_range;
+        document.getElementById('stat-last').textContent = formatDate(data.last_clicked_at);
+
+        var bars = document.getElementById('bars');
+        bars.textContent = '';
+        var max = 0;
+        data.clicks_by_day.forEach(function (day) {
+          if (day.clicks > max) max = day.clicks;
+        });
+        data.clicks_by_day.forEach(function (day) {
+          var bar = document.createElement('div');
+          bar.className = day.clicks === 0 ? 'bar zero' : 'bar';
+          bar.style.height = day.clicks === 0
+            ? '3px'
+            : Math.max(8, Math.round((day.clicks / max) * 100)) + '%';
+          bar.title = day.date + ': ' + day.clicks +
+            (day.clicks === 1 ? ' click' : ' clicks');
+          bars.appendChild(bar);
+        });
+
+        var meta = '/' + data.code + ' goes to ' + data.original_url;
+        if (data.expired) meta += ' · expired';
+        else if (data.expires_at) meta += ' · expires ' + formatDate(data.expires_at);
+        document.getElementById('stats-meta').textContent = meta;
+        statsBox.style.display = 'block';
+      }).catch(function () {
+        showError('inspect-error', 'Network error. Please try again.');
+      });
+  });
+
+  loadRecent();
+})();
+</script>
+</body>
+</html>

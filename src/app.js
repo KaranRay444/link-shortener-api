@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const { createStore } = require('./store');
 const createLinksRouter = require('./routes/links');
@@ -23,8 +24,22 @@ function createApp(store = createStore(), options = {}) {
   });
   app.use(express.json({ limit: '10kb' }));
 
+  // The root serves the web page to browsers and the API index as JSON
+  // to everything else, so existing API clients see no change. The page
+  // is a single self-contained file; its inline script and styles are
+  // why the CSP allows 'unsafe-inline' for those two directives only.
   app.get('/', (req, res) => {
-    res.json({
+    if (req.accepts(['json', 'html']) === 'html') {
+      res.set(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'unsafe-inline'; " +
+          "style-src 'unsafe-inline'; img-src 'self' data:; " +
+          "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; " +
+          "form-action 'self'"
+      );
+      return res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+    }
+    return res.json({
       name: 'link-shortener-api',
       description: 'Shorten URLs, redirect short codes, record clicks.',
       endpoints: {

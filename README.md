@@ -1,9 +1,15 @@
 # Link Shortener API
 
-A REST API that turns long URLs into short codes, redirects each code
-to its destination, and records every click. Built with Node.js,
-Express and PostgreSQL. No ORM — the SQL is written by hand and every
-query is parameterized.
+A link shortener with a small web page and a REST API: it turns long
+URLs into short codes, redirects each code to its destination, and
+records every click. Built with Node.js, Express and PostgreSQL.
+No ORM — the SQL is written by hand and every query is parameterized.
+
+Opening `/` in a browser serves the page — create a link (with an
+optional custom alias and expiry), copy the short URL, see recent
+links, and inspect any link's clicks with a 30-day chart. API clients
+asking for JSON get the API index at the same path, so the page and
+the API share one service with no build step.
 
 ## How it works
 
@@ -146,12 +152,13 @@ The suite runs against the in-memory store, which implements the same
 interface as the PostgreSQL store, so no database is needed to run it.
 It covers code generation, URL validation (including private-address
 rejection), creation, collision retry, custom aliases, expiry,
-redirects, click counting, analytics, rate limiting, and the error
-shape.
+redirects, click counting, analytics, rate limiting, the error shape,
+and the web page (HTML for browsers, JSON for API clients).
 
 ## Project structure
 
 ```
+public/index.html        Web page (create, recent links, click chart)
 src/
   app.js                 Express app factory (store injected)
   server.js              Entry point, environment loading
@@ -173,5 +180,4 @@ tests/                   Jest + Supertest suite
 
 ## Roadmap
 
-- A minimal page to create and inspect links
 - Deployment on a subdomain
