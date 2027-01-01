@@ -14,7 +14,7 @@ describe('GET / (web page)', () => {
       .expect(200)
       .expect('Content-Type', /text\/html/);
 
-    expect(res.text).toContain('<title>Link Shortener</title>');
+    expect(res.text).toContain('<title>ShortURL — Link Shortener</title>');
     // The page must offer the three things it exists for: create,
     // recent links, and per-link click inspection.
     expect(res.text).toContain('id="create-form"');
